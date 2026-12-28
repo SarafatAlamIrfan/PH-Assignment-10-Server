@@ -5,6 +5,7 @@ require("dotenv").config();
 
 const { connectDB } = require("./config/db");
 const authRoutes = require("./routes/auth");
+const startupRoutes = require("./routes/startups");
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -36,6 +37,7 @@ app.get("/", (req, res) => {
 
 // routes
 app.use(authRoutes);
+app.use(startupRoutes);
 
 // run locally (Vercel uses the exported app)
 if (!process.env.VERCEL) {
