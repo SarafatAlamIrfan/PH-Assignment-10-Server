@@ -4,6 +4,7 @@ const cookieParser = require("cookie-parser");
 require("dotenv").config();
 
 const { connectDB } = require("./config/db");
+const authRoutes = require("./routes/auth");
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -32,6 +33,9 @@ app.use(async (req, res, next) => {
 app.get("/", (req, res) => {
   res.send({ message: "StartupForge server is running" });
 });
+
+// routes
+app.use(authRoutes);
 
 // run locally (Vercel uses the exported app)
 if (!process.env.VERCEL) {
