@@ -3,6 +3,8 @@ const cors = require("cors");
 const cookieParser = require("cookie-parser");
 require("dotenv").config();
 
+const { connectDB } = require("./config/db");
+
 const app = express();
 const port = process.env.PORT || 5000;
 
@@ -15,6 +17,17 @@ app.use(
 );
 app.use(express.json());
 app.use(cookieParser());
+
+// make sure MongoDB is connected before every request
+app.use(async (req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    console.error("MongoDB connection error:", error.message);
+    res.status(500).send({ message: "Database connection failed" });
+  }
+});
 
 app.get("/", (req, res) => {
   res.send({ message: "StartupForge server is running" });
