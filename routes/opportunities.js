@@ -2,7 +2,7 @@ const express = require("express");
 const { collections } = require("../config/db");
 const verifyToken = require("../middleware/verifyToken");
 const verifyRole = require("../middleware/verifyRole");
-const { toObjectId, toList } = require("../utils/helpers");
+const { toObjectId, getPagination, toList, escapeRegex } = require("../utils/helpers");
 
 const router = express.Router();
 const { startups, opportunities, applications } = collections;
@@ -23,6 +23,39 @@ function pickOpportunityFields(body) {
 }
 
 // ---------- public ----------
+
+// browse opportunities
+// search: role title or skills ($regex), filter: work type and industry ($in)
+// server side pagination with page and limit
+router.get("/opportunities", async (req, res) => {
+  const { page, limit, skip } = getPagination(req.query, 9);
+
+  // only show roles of approved startups
+  const approved = await startups.find({ status: "approved" }).project({ _id: 1 }).toArray();
+  const query = { startup_id: { $in: approved.map((s) => s._id.toString()) } };
+
+  if (req.query.search) {
+    const regex = { $regex: escapeRegex(req.query.search), $options: "i" };
+    query.$or = [{ role_title: regex }, { required_skills: regex }];
+  }
+
+  const workTypes = toList(req.query.workType);
+  if (workTypes.length) query.work_type = { $in: workTypes };
+
+  const industries = toList(req.query.industry);
+  if (industries.length) query.industry = { $in: industries };
+
+  if (req.query.open === "true") query.deadline = { $gte: new Date() };
+
+  const sort = req.query.sort === "deadline" ? { deadline: 1 } : { created_at: -1 };
+
+  const [items, total] = await Promise.all([
+    opportunities.find(query).sort(sort).skip(skip).limit(limit).toArray(),
+    opportunities.countDocuments(query),
+  ]);
+
+  res.send({ opportunities: items, total, page, totalPages: Math.ceil(total / limit) });
+});
 
 // single opportunity with startup info
 router.get("/opportunities/:id", async (req, res) => {
