@@ -9,6 +9,7 @@ const startupRoutes = require("./routes/startups");
 const opportunityRoutes = require("./routes/opportunities");
 const applicationRoutes = require("./routes/applications");
 const { router: statsRoutes } = require("./routes/stats");
+const adminRoutes = require("./routes/admin");
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -44,6 +45,7 @@ app.use(startupRoutes);
 app.use(opportunityRoutes);
 app.use(applicationRoutes);
 app.use(statsRoutes);
+app.use(adminRoutes);
 
 // run locally (Vercel uses the exported app)
 if (!process.env.VERCEL) {
