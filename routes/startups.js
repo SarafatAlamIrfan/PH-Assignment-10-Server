@@ -2,10 +2,10 @@ const express = require("express");
 const { collections } = require("../config/db");
 const verifyToken = require("../middleware/verifyToken");
 const verifyRole = require("../middleware/verifyRole");
-const { toObjectId } = require("../utils/helpers");
+const { toObjectId, getPagination, toList, escapeRegex } = require("../utils/helpers");
 
 const router = express.Router();
-const { startups, opportunities, applications, bookmarks } = collections;
+const { startups, opportunities, applications, bookmarks, users } = collections;
 
 // fields a founder is allowed to set
 function pickStartupFields(body) {
@@ -20,6 +20,67 @@ function pickStartupFields(body) {
     website: body.website?.trim() || "",
   };
 }
+
+// ---------- public ----------
+
+// all approved startups with search, industry filter and pagination
+router.get("/startups", async (req, res) => {
+  const { page, limit, skip } = getPagination(req.query, 9);
+  const query = { status: "approved" };
+
+  if (req.query.search) {
+    query.startup_name = { $regex: escapeRegex(req.query.search), $options: "i" };
+  }
+  const industries = toList(req.query.industry);
+  if (industries.length) {
+    query.industry = { $in: industries };
+  }
+
+  const [items, total] = await Promise.all([
+    startups.find(query).sort({ created_at: -1 }).skip(skip).limit(limit).toArray(),
+    startups.countDocuments(query),
+  ]);
+
+  // number of open roles for every startup
+  const ids = items.map((s) => s._id.toString());
+  const counts = await opportunities
+    .aggregate([
+      { $match: { startup_id: { $in: ids } } },
+      { $group: { _id: "$startup_id", count: { $sum: 1 } } },
+    ])
+    .toArray();
+  const countMap = Object.fromEntries(counts.map((c) => [c._id, c.count]));
+
+  res.send({
+    startups: items.map((s) => ({ ...s, open_roles: countMap[s._id.toString()] || 0 })),
+    total,
+    page,
+    totalPages: Math.ceil(total / limit),
+  });
+});
+
+// single approved startup with its opportunities
+router.get("/startups/:id", async (req, res) => {
+  const id = toObjectId(req.params.id);
+  const startup = id && (await startups.findOne({ _id: id, status: "approved" }));
+  if (!startup) {
+    return res.status(404).send({ message: "Startup not found" });
+  }
+
+  const [roles, founder, team] = await Promise.all([
+    opportunities.find({ startup_id: req.params.id }).sort({ created_at: -1 }).toArray(),
+    users.findOne(
+      { email: startup.founder_email },
+      { projection: { name: 1, image: 1, bio: 1 } }
+    ),
+    applications
+      .find({ startup_id: req.params.id, status: "accepted" })
+      .project({ applicant_name: 1, applicant_image: 1, role_title: 1 })
+      .toArray(),
+  ]);
+
+  res.send({ ...startup, opportunities: roles, founder, team });
+});
 
 // ---------- founder ----------
 
